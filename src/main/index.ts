@@ -78,6 +78,7 @@ import {
   type MenuShortcuts,
 } from "./app-menu.js";
 import { windowChromeOptions } from "./windowChrome.js";
+import { WindowBoundsStore, boundsWithinDisplays } from "./windowBoundsStore.js";
 import { resolvePluginLogo } from "./pluginLogos.js";
 import { resolvePackagedAgencHome } from "./privateCoreRuntime.js";
 import { synchronizeDockIcon } from "./dockIcon.js";
@@ -307,6 +308,10 @@ const firstRunStore = new FirstRunStore({
   ),
 });
 
+const windowBoundsStore = new WindowBoundsStore(
+  join(desktopUserDataPath, "window-bounds.json"),
+);
+
 function getFirstRunStore(): FirstRunStore {
   return firstRunStore;
 }
@@ -316,9 +321,28 @@ async function createWindowOnce(): Promise<void> {
   // recreated after onboarding completion must not reuse its compact state.
   const firstRunState = await getFirstRunStore().state();
   const needsOnboarding = firstRunState.needsOnboarding;
+  // Restore the last size and place. The compact onboarding window must not
+  // inherit geometry, and a place that no longer touches a connected display
+  // (unplugged monitor, changed screen layout) falls back to the defaults.
+  const savedBounds = needsOnboarding ? null : await windowBoundsStore.load();
+  const restoreBounds =
+    savedBounds !== null &&
+    boundsWithinDisplays(
+      savedBounds,
+      screen.getAllDisplays().map(display => display.workArea),
+    );
   const createdWindow = new BrowserWindow({
-    width: needsOnboarding ? FIRST_RUN_WINDOW_WIDTH : MAIN_WINDOW_WIDTH,
-    height: needsOnboarding ? FIRST_RUN_WINDOW_HEIGHT : MAIN_WINDOW_HEIGHT,
+    ...(restoreBounds && savedBounds !== null
+      ? {
+          x: savedBounds.x,
+          y: savedBounds.y,
+          width: savedBounds.width,
+          height: savedBounds.height,
+        }
+      : {
+          width: needsOnboarding ? FIRST_RUN_WINDOW_WIDTH : MAIN_WINDOW_WIDTH,
+          height: needsOnboarding ? FIRST_RUN_WINDOW_HEIGHT : MAIN_WINDOW_HEIGHT,
+        }),
     minWidth: needsOnboarding ? FIRST_RUN_WINDOW_WIDTH : MAIN_WINDOW_MIN_WIDTH,
     minHeight: needsOnboarding
       ? FIRST_RUN_WINDOW_HEIGHT
@@ -352,6 +376,31 @@ async function createWindowOnce(): Promise<void> {
     },
   });
   mainWindow = createdWindow;
+
+  // Remember the window's size and place for the next launch. Resize and
+  // move fire continuously while the user drags, so writes are debounced.
+  // getNormalBounds keeps the restored geometry un-maximized, which is what
+  // the constructor above consumes next time.
+  let saveBoundsTimer: NodeJS.Timeout | undefined;
+  const rememberBounds = (): void => {
+    if (createdWindow.isDestroyed()) return;
+    clearTimeout(saveBoundsTimer);
+    saveBoundsTimer = setTimeout(() => {
+      if (createdWindow.isDestroyed()) return;
+      void windowBoundsStore.save({
+        ...createdWindow.getNormalBounds(),
+        maximized: createdWindow.isMaximized(),
+      });
+    }, 500);
+  };
+  createdWindow.on("resize", rememberBounds);
+  createdWindow.on("move", rememberBounds);
+  createdWindow.on("maximize", rememberBounds);
+  createdWindow.on("unmaximize", rememberBounds);
+  createdWindow.once("closed", () => clearTimeout(saveBoundsTimer));
+  if (restoreBounds && savedBounds !== null && savedBounds.maximized) {
+    createdWindow.maximize();
+  }
 
   // Same explicit lifecycle on macOS, Linux and Windows. Minimize keeps the
   // existing app/daemon alive; this never installs a hidden background service.
