@@ -508,11 +508,14 @@ function buildMenu(shortcuts?: MenuShortcuts): Menu {
       actions: {
         newSession: () => mainWindow?.webContents.send("menu:new-session"),
         modelPicker: () => mainWindow?.webContents.send("menu:model-picker"),
+        openSettings: () => mainWindow?.webContents.send("agenc:openSettings", "general"),
         reconnect: () => { void updateWorkGate.run(() => bridge.reconnect()).catch(() => {}); },
         reloadDaemon: () => { void updateWorkGate.run(() => bridge.reloadDaemon()).catch(() => {}); },
         openAbout: () =>
           void shell.openExternal("https://github.com/tetsuo-ai/agenc-core"),
         openNotices: () => mainWindow?.webContents.send("menu:open-notices"),
+        openGitHub: () =>
+          void shell.openExternal("https://github.com/tetsuo-ai/agenc-desktop-source"),
       },
     }),
   );

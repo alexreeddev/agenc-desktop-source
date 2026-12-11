@@ -10,10 +10,12 @@ import {
 const actions = {
   newSession: () => {},
   modelPicker: () => {},
+  openSettings: () => {},
   reconnect: () => {},
   reloadDaemon: () => {},
   openAbout: () => {},
   openNotices: () => {},
+  openGitHub: () => {},
 };
 
 describe("Help menu", () => {
@@ -33,6 +35,47 @@ describe("Help menu", () => {
     (item?.click as (() => void) | undefined)?.();
     expect(opened).toBe(1);
   });
+
+  it("opens the GitHub repository page", () => {
+    let opened = 0;
+    const template = buildApplicationMenuTemplate({
+      platform: "darwin",
+      appName: "AgenC",
+      shortcuts: DEFAULT_MENU_SHORTCUTS,
+      actions: { ...actions, openGitHub: () => { opened += 1; } },
+    });
+    const help = template.find((item) => item.role === "help");
+    const item = Array.isArray(help?.submenu)
+      ? help.submenu.find((entry) => entry.label === "Source on GitHub")
+      : undefined;
+    expect(item).toBeDefined();
+    (item?.click as (() => void) | undefined)?.();
+    expect(opened).toBe(1);
+  });
+});
+
+describe("Settings menu item", () => {
+  it.each<NodeJS.Platform>(["darwin", "linux", "win32"])(
+    "is reachable on %s and fires the settings action",
+    (platform) => {
+      let opened = 0;
+      const template = buildApplicationMenuTemplate({
+        platform,
+        appName: "AgenC",
+        shortcuts: DEFAULT_MENU_SHORTCUTS,
+        actions: { ...actions, openSettings: () => { opened += 1; } },
+      });
+      const menuLabel = platform === "darwin" ? "AgenC" : "File";
+      const menu = template.find((entry) => entry.label === menuLabel);
+      const settings = Array.isArray(menu?.submenu)
+        ? menu.submenu.find((entry) => entry.label === "Settings…")
+        : undefined;
+      expect(settings).toBeDefined();
+      expect(settings?.accelerator).toBe("CommandOrControl+,");
+      (settings?.click as (() => void) | undefined)?.();
+      expect(opened).toBe(1);
+    },
+  );
 });
 
 function menuAccelerator(

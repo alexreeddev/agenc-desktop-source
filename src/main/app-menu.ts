@@ -16,10 +16,12 @@ export const DEFAULT_MENU_SHORTCUTS: MenuShortcuts = {
 interface ApplicationMenuActions {
   readonly newSession: () => void;
   readonly modelPicker: () => void;
+  readonly openSettings: () => void;
   readonly reconnect: () => void;
   readonly reloadDaemon: () => void;
   readonly openAbout: () => void;
   readonly openNotices: () => void;
+  readonly openGitHub: () => void;
 }
 
 interface ApplicationMenuTemplateOptions {
@@ -71,6 +73,11 @@ export function buildApplicationMenuTemplate({
             label: appName,
             submenu: [
               { role: "about" as const },
+              {
+                label: "Settings…",
+                accelerator: "CommandOrControl+,",
+                click: actions.openSettings,
+              },
               { type: "separator" as const },
               { role: "hide" as const },
               { role: "hideOthers" as const },
@@ -93,6 +100,11 @@ export function buildApplicationMenuTemplate({
           label: "Model Picker…",
           accelerator: shortcuts.modelPicker,
           click: actions.modelPicker,
+        },
+        {
+          label: "Settings…",
+          accelerator: "CommandOrControl+,",
+          click: actions.openSettings,
         },
         { type: "separator" },
         { role: "close" },
@@ -130,6 +142,10 @@ export function buildApplicationMenuTemplate({
         {
           label: "About AgenC",
           click: actions.openAbout,
+        },
+        {
+          label: "Source on GitHub",
+          click: actions.openGitHub,
         },
         {
           label: "Open Source Notices",
